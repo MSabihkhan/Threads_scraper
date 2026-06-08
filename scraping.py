@@ -1,7 +1,7 @@
 from playwright.sync_api import sync_playwright
 import time
 from bs4 import BeautifulSoup
-
+import random
 def fetch_threads_pages(pairs: list[tuple]) -> list[dict]:
     """
     Accepts a list of tuples: [(default_url, recent_url), ...]
@@ -24,12 +24,12 @@ def fetch_threads_pages(pairs: list[tuple]) -> list[dict]:
             print(f"[{i+1}/{len(pairs)}] Fetching default: {default_url}")
             try:
                 page_default.goto(default_url, wait_until="networkidle")
-                time.sleep(15)
+                time.sleep(random.uniform(4, 7))
                 content_default = page_default.content()
 
                 print(f"[{i+1}/{len(pairs)}] Fetching recent: {recent_url}")
                 page_recent.goto(recent_url, wait_until="networkidle")
-                time.sleep(15)
+                time.sleep(random.uniform(4, 7))
                 content_recent = page_recent.content()
 
                 results.append({
