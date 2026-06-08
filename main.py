@@ -7,7 +7,16 @@ from googlesheets import add_to_sheet
 from Resend import send_run_summary
 
 THREADS_QUERIES = [
-    "need a website"
+    "need a website",                  # highest volume, purest buyer signal
+    "need a web developer",            # direct hire intent
+    "looking for a web developer",     # most common buyer phrasing
+    "need website for my business",    # business owner filter built in
+    "need someone to build my website",# clear non-technical buyer
+    "need a landing page",             # specific, low noise
+    "need wordpress developer",        # platform-specific = serious buyer
+    "need shopify developer",          # same
+    "web developer wanted",            # explicit hiring language
+    "need a webflow developer",        # growing platform, less saturated
 ]
 
 def main():

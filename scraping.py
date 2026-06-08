@@ -1,15 +1,17 @@
 from playwright.sync_api import sync_playwright
-import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from bs4 import BeautifulSoup
+import time
 import random
-def fetch_threads_pages(pairs: list[tuple]) -> list[dict]:
-    """
-    Accepts a list of tuples: [(default_url, recent_url), ...]
-    Returns list of dicts: [{"default_url": ..., "recent_url": ..., "default": content, "recent": content}, ...]
-    """
-    results = []
 
-    print("Launching browser...")
+
+def fetch_pair(pair: tuple, index: int, total: int) -> dict:
+    """
+    Fetches one (default_url, recent_url) pair.
+    Each call gets its own browser instance — required for thread safety.
+    """
+    default_url, recent_url = pair
+
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         context = browser.new_context(
@@ -20,35 +22,66 @@ def fetch_threads_pages(pairs: list[tuple]) -> list[dict]:
         page_default = context.new_page()
         page_recent = context.new_page()
 
-        for i, (default_url, recent_url) in enumerate(pairs):
-            print(f"[{i+1}/{len(pairs)}] Fetching default: {default_url}")
+        try:
+            print(f"[{index}/{total}] Fetching default: {default_url}")
+            page_default.goto(default_url, wait_until="networkidle")
+            time.sleep(random.uniform(4, 7))
+            content_default = page_default.content()
+
+            print(f"[{index}/{total}] Fetching recent: {recent_url}")
+            page_recent.goto(recent_url, wait_until="networkidle")
+            time.sleep(random.uniform(4, 7))
+            content_recent = page_recent.content()
+
+            return {
+                "default_url": default_url,
+                "recent_url": recent_url,
+                "default": content_default,
+                "recent": content_recent,
+            }
+
+        except Exception as e:
+            print(f"[{index}/{total}] Failed — {e}")
+            return {
+                "default_url": default_url,
+                "recent_url": recent_url,
+                "default": None,
+                "recent": None,
+            }
+
+        finally:
+            browser.close()
+
+
+def fetch_threads_pages(pairs: list[tuple]) -> list[dict]:
+    """
+    Accepts a list of tuples: [(default_url, recent_url), ...]
+    Fetches 2 pairs concurrently using ThreadPoolExecutor.
+    Returns list of dicts in original order.
+    """
+    total = len(pairs)
+    results = [None] * total  # preserve original order
+
+    print(f"Fetching {total} pairs with 2 threads...")
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = {
+            executor.submit(fetch_pair, pair, i + 1, total): i
+            for i, pair in enumerate(pairs)
+        }
+
+        for future in as_completed(futures):
+            original_index = futures[future]
             try:
-                page_default.goto(default_url, wait_until="networkidle")
-                time.sleep(random.uniform(4, 7))
-                content_default = page_default.content()
-
-                print(f"[{i+1}/{len(pairs)}] Fetching recent: {recent_url}")
-                page_recent.goto(recent_url, wait_until="networkidle")
-                time.sleep(random.uniform(4, 7))
-                content_recent = page_recent.content()
-
-                results.append({
-                    "default_url": default_url,
-                    "recent_url": recent_url,
-                    "default": content_default,
-                    "recent": content_recent,
-                })
-
+                results[original_index] = future.result()
             except Exception as e:
-                print(f"[{i+1}/{len(pairs)}] Failed — {e}")
-                results.append({
-                    "default_url": default_url,
-                    "recent_url": recent_url,
+                print(f"Unexpected error for pair {original_index + 1}: {e}")
+                results[original_index] = {
+                    "default_url": pairs[original_index][0],
+                    "recent_url": pairs[original_index][1],
                     "default": None,
                     "recent": None,
-                })
-
-        browser.close()
+                }
 
     return results
 
